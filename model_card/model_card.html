@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Model Card — Previsão de adoção de cães e gatos</title>
+<style>
+  @page { size: A4; margin: 15mm 16mm 16mm; }
+  * { box-sizing: border-box; }
+  body { font: 10pt/1.42 "Segoe UI", system-ui, sans-serif; color: #1d232b; margin: 0; }
+  h1 { font-size: 18pt; margin: 0 0 3mm; text-align: center; }
+  h2 { font-size: 12.5pt; margin: 6mm 0 2mm; padding-bottom: 1mm; border-bottom: 1.5px solid #2f6fdf; color: #1f4fa8;
+       break-after: avoid; }
+  h3 { font-size: 10.5pt; margin: 3.5mm 0 1mm; break-after: avoid; }
+  h4 { font-size: 10pt; margin: 2.5mm 0 .5mm; break-after: avoid; color: #3a4350; }
+  p { margin: 1.3mm 0; }
+  ul { margin: 1mm 0; padding-left: 5mm; }
+  li { margin: .7mm 0; }
+  table { border-collapse: collapse; width: 100%; margin: 2mm 0 2.5mm; font-size: 9pt; break-inside: avoid; }
+  th, td { border-bottom: 1px solid #dde1e7; padding: 1mm 1.8mm; text-align: left; vertical-align: top; }
+  th { background: #eef2f8; font-weight: 600; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.sec { background: #f7f8fa; font-weight: 600; color: #3a4350; }
+  .ic { color: #6b7480; font-size: 8pt; }
+  .destaque { font-weight: 600; }
+  table.grupo { width: 100%; font-size: 10pt; }
+  table.grupo th, table.grupo td { border: 1px solid #9aa3ad; padding: 1.6mm 2.5mm; }
+  .caixa { background: #f5f7fa; border-left: 3px solid #2f6fdf; padding: 2mm 3mm; margin: 2.5mm 0; break-inside: avoid; }
+  .nota { color: #5b6573; font-size: 8.8pt; }
+  code { font-family: Consolas, monospace; font-size: 8.8pt; background: #f1f3f6; padding: 0 1mm; border-radius: 1mm; }
+</style>
+</head>
+<body>
+
+<h1>Model Card — Previsão de adoção de cães e gatos no momento da entrada no abrigo</h1>
+
+<h3>Identificação do Grupo</h3>
+<table class="grupo">
+  <tr><th style="width:60%">Nome completo</th><th>Número de cartão</th></tr>
+  <tr><td>Brenda Anghinoni Barbosa</td><td><!--CARTAO_BRENDA--></td></tr>
+  <tr><td>Mayra Camargo Cademartori</td><td><!--CARTAO_MAYRA--></td></tr>
+</table>
+<p class="nota"><b>Referência:</b> seções e orientações baseadas em Mitchell et al. (2019). <i>Model Cards for Model Reporting</i>. FAT* '19.
+Disciplina IA004 — Aprendizado de Máquina Supervisionado · UFRGS · Especialização em IA Avançada · 2026/2.</p>
+
+<div class="caixa">
+  <b>Resumo.</b> Classificador binário que estima, quando um cão ou gato entra no Austin Animal Center, a probabilidade de
+  ele ser adotado. Modelo final: média das probabilidades de um Random Forest e de um Histogram Gradient Boosting
+  (<i>soft voting</i>), com limiar de decisão de 0,60. No conjunto de teste, usado uma única vez:
+  <b>AUC-ROC = 0,742</b> [IC 95%: 0,733–0,752], acurácia balanceada = 0,678 e recall de 0,66 (não adotados) e 0,69 (adotados).
+  Desempenho moderado e desigual entre grupos: serve para <b>acrescentar</b> apoio a animais sinalizados, nunca para decidir sozinho o destino de um animal.
+</div>
+
+<h2>1. Model Details</h2>
+<ul>
+  <li><b>Responsáveis:</b> Brenda Anghinoni Barbosa e Mayra Camargo Cademartori, trabalho prático da disciplina IA004 (UFRGS).</li>
+  <li><b>Data e versão:</b> versão 1.0, dezembro de 2026. Diferença em relação à versão anterior (entrega parcial): a parcial avaliou modelos sem otimização, e o melhor deles, uma árvore de decisão, teve AUC = 0,700 no teste. Esta versão usa um <code>Pipeline</code> sem vazamento, seleção de atributos, otimização com validação cruzada aninhada, <i>target encoding</i> e ajuste do limiar.</li>
+  <li><b>Tipo de modelo:</b> classificação binária supervisionada, com ensemble de árvores. Classe positiva: <i>adotado</i> (1). Classe negativa: <i>não adotado</i> (0), que reúne transferência, eutanásia, óbito, desaparecimento e outros desfechos.</li>
+  <li><b>Arquitetura:</b> <code>VotingClassifier</code> com <i>soft voting</i> de dois modelos que erram de formas diferentes (bagging + boosting):
+    <ul>
+      <li>Random Forest: 300 árvores, <code>min_samples_leaf=10</code>, <code>max_features=0.3</code>;</li>
+      <li>HistGradientBoosting: 400 iterações, <code>learning_rate=0.05</code>, <code>max_leaf_nodes=31</code>, <code>min_samples_leaf=50</code>, <code>max_features=0.5</code>, <code>l2_regularization=1.0</code>.</li>
+    </ul></li>
+  <li><b>Pipeline (um único objeto do scikit-learn):</b> imputação (mediana na idade, moda nas categóricas) → <code>log1p</code> e padronização da idade → padronização das demais numéricas →
+    <i>one-hot</i> com categorias raras (&lt; 1%) agrupadas → <i>target encoding</i> de raça e cor → seleção por Mutual Information (<code>k='all'</code>, escolhido na otimização) →
+    Voting → limiar de decisão 0,60 (<code>TunedThresholdClassifierCV</code>).</li>
+  <li><b>Treinamento:</b> hiperparâmetros escolhidos por <code>RandomizedSearchCV</code> (10 combinações, 3 folds internos) dentro de uma validação cruzada aninhada com 10 folds externos.
+    <code>SEED = 67</code>; Python 3.13, scikit-learn 1.10, pandas 3.1.</li>
+  <li><b>Features (12 atributos de entrada):</b> espécie, tipo de entrada, condição na entrada, idade, passagens anteriores pelo abrigo, mês e ano de entrada, sexo, castração, raça principal, raça misturada, cor principal e mais de uma cor.</li>
+  <li><b>Restrições de fairness:</b> nenhuma restrição foi aplicada no treinamento. As diferenças entre grupos foram medidas depois (seção 7) e estão documentadas.</li>
+  <li><b>Mais informações:</b> notebook <code>Entrega_Final.ipynb</code> e dashboard interativo (<code>dashboard/</code>) no repositório GitHub <code>brendabarbosa/pipeline-modelagem-preditiva</code>.</li>
+  <li><b>Citação:</b> Barbosa, B. A.; Cademartori, M. C. (2026). <i>Previsão de adoção de cães e gatos — Austin Animal Center</i>, versão 1.0. Trabalho prático, IA004, UFRGS.</li>
+  <li><b>Licença:</b> uso acadêmico. Dados públicos: <i>Austin Animal Center Shelter Intakes and Outcomes</i>, publicado por Aaron Schlegel no Kaggle.</li>
+  <li><b>Contato:</b> <i>issues</i> do repositório no GitHub, ou as autoras pelo Moodle da disciplina.</li>
+</ul>
+
+<h2>2. Intended Use</h2>
+<h4>Usos primários previstos</h4>
+<ul>
+  <li>Apoio à triagem na entrada de <b>cães e gatos do Austin Animal Center</b>: sinalizar os animais com menor chance de adoção para que a equipe direcione <b>recursos adicionais</b> a eles (fotos e divulgação, eventos de adoção, lares temporários, encaminhamento a parceiros).</li>
+  <li>Estudo e ensino de um pipeline de aprendizado supervisionado sem vazamento de dados.</li>
+</ul>
+<h4>Usuários primários previstos</h4>
+<p>Equipes técnicas de abrigos (sempre com revisão humana), pesquisadores e estudantes. Não é um produto: não foi testado com dados reais de produção nem com entradas fora da faixa vista no treino.</p>
+<h4>Usos fora do escopo</h4>
+<ul>
+  <li>Decidir eutanásia, recusar a entrada de um animal, reduzir cuidados veterinários ou priorizar quem ocupa uma vaga.</li>
+  <li>Decisões automáticas sem revisão humana.</li>
+  <li>Outros abrigos, cidades ou períodos (os dados são de Austin, 2013–2018) sem nova validação.</li>
+  <li>Outras espécies além de cães e gatos.</li>
+  <li>Mostrar a "chance de adoção" a possíveis adotantes: isso reforçaria o viés que o modelo aprendeu.</li>
+  <li>Interpretação causal: o modelo mostra associações; ele não diz, por exemplo, que castrar um animal aumenta a chance de adoção.</li>
+</ul>
+
+<h2>3. Factors</h2>
+<h4>Fatores relevantes</h4>
+<ul>
+  <li><b>Grupos:</b> espécie, faixa de idade (filhote, adulto, idoso), condição na entrada (normal, ferido, doente, em amamentação), tipo de entrada (de rua, entregue pelo tutor, assistência pública), raça e cor.
+    Foram identificados pela EDA da entrega parcial, que apontou condição, raça, espécie, ano e tipo de entrada como os atributos de maior efeito sobre a adoção, e idade com relação não linear (adoção bem menor acima de 7 anos).</li>
+  <li><b>Instrumentação:</b> raça, cor e condição são atribuídas visualmente pela equipe na entrada e costumam ser imprecisas, sobretudo em animais mestiços. A idade de animais de rua é estimada.</li>
+  <li><b>Ambiente:</b> ano e mês de entrada. A taxa de adoção subiu de 49% (2014) para 65% (2018), e há sazonalidade de filhotes.</li>
+</ul>
+<h4>Fatores de avaliação</h4>
+<p>O desempenho no teste foi desagregado por <b>espécie, tipo de entrada, condição e faixa de idade</b>, e por dois cruzamentos: <b>espécie × faixa de idade</b> e <b>espécie × condição</b> (seção 7).
+Raça e cor não foram desagregadas: têm centenas de categorias, a maioria com poucos animais no teste, o que daria métricas instáveis.
+O modelo não usa dados de pessoas (tutores, adotantes ou funcionários), então não há desagregação por grupos humanos.</p>
+
+<h2>4. Metrics</h2>
+<h4>Medidas de desempenho do modelo</h4>
+<ul>
+  <li><b>AUC-ROC (principal):</b> mede a capacidade de ordenar adotados acima de não adotados, sem depender do limiar. Usada na seleção de atributos, na comparação de modelos e na otimização.</li>
+  <li><b>Recall de cada classe e acurácia balanceada:</b> com <i>adotado</i> como classe positiva, a taxa de falsos negativos é 1 − recall adotado (0,31 no teste) e a de falsos positivos é 1 − recall não adotado (0,34).
+    A taxa de falsas descobertas é 1 − precisão adotado (0,28) e a de falsas omissões, 1 − precisão não adotado (0,37).</li>
+  <li><b>Recall de não adotados por grupo:</b> é a métrica de fairness mais ligada ao uso previsto. Recall igual entre grupos corresponde à <b>igualdade de oportunidade</b> de receber o apoio extra.</li>
+  <li><b>F1 e precisão (classe adotado)</b> complementam a visão da classe positiva. <b>Acurácia simples</b> é reportada, mas não guia decisões: prever sempre "adotado" já daria 55,7%.</li>
+  <li><b>Brier score e curva de calibração:</b> avaliam se a probabilidade prevista corresponde à taxa real de adoção.</li>
+</ul>
+<h4>Limiares de decisão</h4>
+<p>O limiar foi escolhido por validação cruzada, só com o treino, para <b>maximizar o pior dos dois recalls</b>. Previsões <i>out-of-fold</i> no treino:</p>
+<table>
+  <tr><th>Limiar</th><th class="n">Recall não adotado</th><th class="n">Recall adotado</th><th class="n">Acurácia balanceada</th><th class="n">Acurácia</th><th class="n">F1 (adotado)</th></tr>
+  <tr><td>0,50 (padrão)</td><td class="n">0,534</td><td class="n">0,816</td><td class="n">0,675</td><td class="n">0,691</td><td class="n">0,747</td></tr>
+  <tr class="destaque"><td>0,60 (escolhido)</td><td class="n">0,674</td><td class="n">0,678</td><td class="n">0,676</td><td class="n">0,677</td><td class="n">0,700</td></tr>
+</table>
+<p>Com 0,5, o modelo perdia quase metade dos não adotados, justamente os animais que o abrigo quer ajudar. Deixar de sinalizar um animal que precisava de apoio é o erro mais custoso para o bem-estar animal; sinalizar um que seria adotado custa só recursos extras.
+Subir o limiar troca um erro pelo outro: com 0,60, os dois recalls ficam equilibrados, ao custo de alguns pontos de acurácia e F1.</p>
+<h4>Abordagens para incerteza e variabilidade</h4>
+<ul>
+  <li><b>Validação:</b> média ± desvio padrão nos 10 folds externos da validação cruzada aninhada (estratificada). As comparações entre modelos usam o teste de Friedman e o de Wilcoxon pareado pelos folds, com correção de Holm.</li>
+  <li><b>Teste:</b> intervalos de confiança de 95% por <i>bootstrap</i> (1.000 reamostragens dos animais de cada grupo, percentis 2,5 e 97,5), sobre as mesmas previsões do modelo final.</li>
+</ul>
+
+<h2>5. Evaluation Data</h2>
+<h4>Datasets</h4>
+<p>Conjunto de teste com <b>10.578 animais</b> (20% da base de modelagem; 55,7% adotados), separado na entrega parcial por amostragem estratificada pelo alvo, antes de qualquer transformação. É um subconjunto da mesma base pública do treino (Kaggle), o que permite reproduzir a avaliação.
+Foi usado <b>uma única vez</b>, para avaliar o modelo final, depois de todas as escolhas.</p>
+<h4>Motivação</h4>
+<p>O teste tem a mesma distribuição do treino, então representa o uso típico no mesmo abrigo e período. Ele inclui os casos difíceis (animais feridos, doentes, idosos ou trazidos por assistência pública), mas com poucos exemplos (267 a 591 por grupo), o que deixa os intervalos de confiança desses grupos largos.
+Não representa outros abrigos, anos posteriores a 2018 nem outras espécies.</p>
+<h4>Pré-processamento</h4>
+<p>Mesmo recorte do treino (seção 6). Os dados de teste entram brutos no <code>Pipeline</code>, que aplica as transformações ajustadas só no treino. O teste também tem os 5% de idade e condição apagados ao acaso na parcial.</p>
+
+<h2>6. Training Data</h2>
+<ul>
+  <li><b>Fonte e motivação:</b> registros públicos de entrada e saída do Austin Animal Center (Texas, EUA), de 2013 a 2018 (anos incompletos nas pontas), publicados no Kaggle. A base bruta tem 79.672 passagens de 71.961 animais. É um dos maiores registros públicos de abrigo, com o desfecho de cada animal.</li>
+  <li><b>Critérios de inclusão e exclusão (entrega parcial):</b>
+    <ul>
+      <li>só cães e gatos (94% das passagens);</li>
+      <li>uma linha por animal, com o desfecho final, o que impede o mesmo animal de aparecer no treino e no teste;</li>
+      <li>animais devolvidos ao tutor sem adoção anterior foram removidos, porque nunca ficaram disponíveis para adoção;</li>
+      <li>animais com sexo "Unknown" foram removidos: só 1 em 2.751 foi adotado, então a categoria revelava o desfecho (vazamento).</li>
+    </ul></li>
+  <li><b>Pré-processamento:</b> só atributos conhecidos na entrada. Hora e dia da semana foram removidos: 42% dos animais chegam no mesmo minuto que outro (ninhadas e grupos), e 81% desses pares têm o mesmo desfecho, então essas colunas permitiam "reconhecer" o grupo e copiar o desfecho de um irmão.
+    Idade e condição tiveram 5% dos valores apagados ao acaso (MCAR), para exercitar a imputação. As demais transformações estão na seção 1.</li>
+  <li><b>Seleção de atributos:</b> Mutual Information e importância por Random Forest foram comparadas. O MI ficou mais alinhado à EDA e indicou 12 colunas como as mais informativas. Na otimização, a validação cruzada preferiu manter todas as 20 colunas (com <i>target encoding</i> de raça e cor) em 10 de 10 folds.</li>
+  <li><b>Tamanho:</b> base de modelagem com 52.890 animais (55,7% adotados); treino com <b>42.312 animais</b>.</li>
+</ul>
+<h4>Distribuição do treino entre os fatores</h4>
+<table>
+  <tr><th>Fator</th><th>Grupo</th><th class="n">% do treino</th><th class="n">Adotados</th><th>Grupo</th><th class="n">% do treino</th><th class="n">Adotados</th></tr>
+  <tr><td>Espécie</td><td>Cão</td><td class="n">53,8%</td><td class="n">62,0%</td><td>Gato</td><td class="n">46,2%</td><td class="n">48,4%</td></tr>
+  <tr><td rowspan="2">Tipo de entrada</td><td>De rua</td><td class="n">73,6%</td><td class="n">54,8%</td><td>Entregue pelo tutor</td><td class="n">23,5%</td><td class="n">61,3%</td></tr>
+  <tr><td>Assistência pública</td><td class="n">2,5%</td><td class="n">38,0%</td><td>Pedido de eutanásia</td><td class="n">0,4%</td><td class="n">4,5%</td></tr>
+  <tr><td rowspan="3">Condição</td><td>Normal</td><td class="n">84,2%</td><td class="n">58,8%</td><td>Ferido</td><td class="n">4,6%</td><td class="n">35,3%</td></tr>
+  <tr><td>Doente</td><td class="n">3,3%</td><td class="n">24,9%</td><td>Em amamentação</td><td class="n">2,5%</td><td class="n">33,2%</td></tr>
+  <tr><td>Outras (idoso, feral, prenhe…)</td><td class="n">0,7%</td><td class="n">31%</td><td>Não informada</td><td class="n">4,8%</td><td class="n">57,2%</td></tr>
+  <tr><td rowspan="2">Idade</td><td>Até 1 ano</td><td class="n">63,2%</td><td class="n">58,1%</td><td>1 a 7 anos</td><td class="n">26,2%</td><td class="n">52,3%</td></tr>
+  <tr><td>Mais de 7 anos</td><td class="n">5,4%</td><td class="n">44,3%</td><td>Não informada</td><td class="n">5,2%</td><td class="n">55,7%</td></tr>
+</table>
+<p><b>Limitações do treino:</b> os grupos de menor adoção são também os mais raros (doentes, feridos, em amamentação, assistência pública e idosos são, juntos, no máximo 18% do treino), então o modelo tem poucos exemplos para diferenciar, dentro deles, quem foi adotado.
+2013 e 2018 têm só parte do ano (2.319 e 1.479 animais). Os rótulos de raça e cor são visuais e pouco confiáveis.</p>
+
+<h2>7. Quantitative Analyses</h2>
+<h3>Comparação de modelos (AUC-ROC na validação cruzada aninhada, 10 folds)</h3>
+<table>
+  <tr><th>Modelo (otimizado)</th><th class="n">AUC treino</th><th class="n">AUC validação</th><th class="n">Gap</th><th>vs. Voting (Wilcoxon + Holm)</th></tr>
+  <tr class="destaque"><td>Voting RF + HGB (final)</td><td class="n">0,791</td><td class="n">0,737 ± 0,006</td><td class="n">0,054</td><td>maior AUC média</td></tr>
+  <tr><td>Random Forest</td><td class="n">0,825</td><td class="n">0,737 ± 0,006</td><td class="n">0,088</td><td>empate (p = 0,77)</td></tr>
+  <tr><td>Hist Gradient Boosting</td><td class="n">0,761</td><td class="n">0,733 ± 0,006</td><td class="n">0,028</td><td>inferior (p Holm = 0,010)</td></tr>
+  <tr><td>Gradient Boosting</td><td class="n">0,737</td><td class="n">0,724 ± 0,005</td><td class="n">0,013</td><td>inferior (p Holm = 0,010)</td></tr>
+  <tr><td>Árvore de decisão</td><td class="n">0,714</td><td class="n">0,695 ± 0,004</td><td class="n">0,019</td><td>inferior (p Holm = 0,010)</td></tr>
+  <tr><td>KNN</td><td class="n">0,716</td><td class="n">0,693 ± 0,005</td><td class="n">0,023</td><td>inferior (p Holm = 0,010)</td></tr>
+</table>
+<p class="nota">Antes da otimização, 9 algoritmos foram comparados com hiperparâmetros padrão (Friedman: χ² = 76,5, p &lt; 0,001). Os 5 melhores e o KNN seguiram para a otimização.
+Regra de escolha: entre o modelo de maior AUC e os que não diferem dele de forma significativa, fica o de menor gap treino − validação. Voting e Random Forest empataram (diferença de 0,0001 de AUC), e o Voting tem bem menos overfitting.</p>
+
+<h3>Desempenho agregado do modelo final</h3>
+<table>
+  <tr><th>Conjunto</th><th class="n">AUC-ROC</th><th class="n">Recall não adotado</th><th class="n">Recall adotado</th><th class="n">Acurácia balanceada</th><th class="n">F1 (adotado)</th><th class="n">Brier</th></tr>
+  <tr><td>Treino</td><td class="n">0,790</td><td class="n">0,708</td><td class="n">0,714</td><td class="n">0,711</td><td class="n">0,734</td><td class="n">0,187</td></tr>
+  <tr><td>Validação cruzada</td><td class="n">0,737</td><td class="n">0,674</td><td class="n">0,679</td><td class="n">0,677</td><td class="n">0,701</td><td class="n">0,203</td></tr>
+  <tr class="destaque"><td>Teste</td><td class="n">0,742</td><td class="n">0,664</td><td class="n">0,692</td><td class="n">0,678</td><td class="n">0,707</td><td class="n">0,201</td></tr>
+</table>
+<p class="nota">Treino: o modelo prevendo os próprios dados de treino (otimista por construção). Validação: previsões <i>out-of-fold</i> no treino.
+Validação e teste ficaram próximos, então a estimativa da validação cruzada era confiável e não há sinal de overfitting no teste.</p>
+<p><b>Calibração:</b> na validação cruzada, a curva de calibração fica próxima da diagonal em toda a faixa prevista (de cerca de 0,15 a 0,80), com leve superestimação só nos animais de menor probabilidade (0,17 prevista × 0,14 real).
+O Brier score é de 0,203 na validação e 0,201 no teste, contra 0,247 de prever sempre a taxa média (melhora de 18%). A probabilidade pode ser lida como estimativa da chance de adoção no agregado, mas não dentro de cada grupo (abaixo).</p>
+
+<h3>7a. Resultados de desempenho por grupo (conjunto de teste, IC de 95% por bootstrap)</h3>
+<h4>Resultados unitários</h4>
+<table>
+  <tr><th>Grupo</th><th class="n">Animais</th><th class="n">Adoção real</th><th class="n">Adoção prevista</th><th class="n">AUC</th><th class="n">Recall não adotado</th><th class="n">Recall adotado</th></tr>
+  <tr><td><b>Todos</b></td><td class="n">10.578</td><td class="n">55,7%</td><td class="n">53,4%</td><td class="n">0,742 <span class="ic">[0,733–0,752]</span></td><td class="n">0,664 <span class="ic">[0,651–0,679]</span></td><td class="n">0,692 <span class="ic">[0,680–0,703]</span></td></tr>
+  <tr><td class="sec" colspan="7">Espécie</td></tr>
+  <tr><td>Cão</td><td class="n">5.705</td><td class="n">61,1%</td><td class="n">66,0%</td><td class="n">0,703 <span class="ic">[0,688–0,716]</span></td><td class="n">0,519 <span class="ic">[0,500–0,540]</span></td><td class="n">0,775 <span class="ic">[0,760–0,789]</span></td></tr>
+  <tr><td>Gato</td><td class="n">4.873</td><td class="n">49,4%</td><td class="n">38,6%</td><td class="n">0,767 <span class="ic">[0,755–0,780]</span></td><td class="n">0,795 <span class="ic">[0,779–0,811]</span></td><td class="n">0,572 <span class="ic">[0,552–0,591]</span></td></tr>
+  <tr><td class="sec" colspan="7">Tipo de entrada</td></tr>
+  <tr><td>Entregue pelo tutor</td><td class="n">2.514</td><td class="n">62,4%</td><td class="n">60,3%</td><td class="n">0,691 <span class="ic">[0,671–0,711]</span></td><td class="n">0,560 <span class="ic">[0,528–0,591]</span></td><td class="n">0,702 <span class="ic">[0,679–0,722]</span></td></tr>
+  <tr><td>Assistência pública</td><td class="n">267</td><td class="n">34,1%</td><td class="n">3,7%</td><td class="n">0,705 <span class="ic">[0,648–0,770]</span></td><td class="n">0,983 <span class="ic">[0,961–1,000]</span></td><td class="n">0,077 <span class="ic">[0,025–0,136]</span></td></tr>
+  <tr><td>Encontrado na rua</td><td class="n">7.755</td><td class="n">54,6%</td><td class="n">53,2%</td><td class="n">0,748 <span class="ic">[0,737–0,759]</span></td><td class="n">0,673 <span class="ic">[0,658–0,688]</span></td><td class="n">0,702 <span class="ic">[0,689–0,716]</span></td></tr>
+  <tr><td class="sec" colspan="7">Condição</td></tr>
+  <tr><td>Ferido</td><td class="n">472</td><td class="n">31,8%</td><td class="n">1,3%</td><td class="n">0,635 <span class="ic">[0,585–0,689]</span></td><td class="n">0,988 <span class="ic">[0,975–0,997]</span></td><td class="n">0,013 <span class="ic">[0,000–0,035]</span></td></tr>
+  <tr><td>Normal</td><td class="n">8.875</td><td class="n">59,0%</td><td class="n">60,2%</td><td class="n">0,720 <span class="ic">[0,709–0,731]</span></td><td class="n">0,587 <span class="ic">[0,572–0,603]</span></td><td class="n">0,733 <span class="ic">[0,722–0,745]</span></td></tr>
+  <tr><td>Em amamentação</td><td class="n">276</td><td class="n">30,8%</td><td class="n">7,2%</td><td class="n">0,780 <span class="ic">[0,718–0,833]</span></td><td class="n">0,984 <span class="ic">[0,967–1,000]</span></td><td class="n">0,200 <span class="ic">[0,118–0,284]</span></td></tr>
+  <tr><td>Não informada</td><td class="n">535</td><td class="n">58,9%</td><td class="n">52,9%</td><td class="n">0,772 <span class="ic">[0,731–0,812]</span></td><td class="n">0,714 <span class="ic">[0,655–0,770]</span></td><td class="n">0,698 <span class="ic">[0,646–0,747]</span></td></tr>
+  <tr><td>Doente</td><td class="n">343</td><td class="n">25,9%</td><td class="n">0,0%</td><td class="n">0,715 <span class="ic">[0,652–0,774]</span></td><td class="n">1,000 <span class="ic">[1,000–1,000]</span></td><td class="n">0,000 <span class="ic">[0,000–0,000]</span></td></tr>
+  <tr><td class="sec" colspan="7">Faixa de idade</td></tr>
+  <tr><td>1 a 7 anos</td><td class="n">2.767</td><td class="n">52,1%</td><td class="n">48,5%</td><td class="n">0,693 <span class="ic">[0,674–0,712]</span></td><td class="n">0,655 <span class="ic">[0,631–0,680]</span></td><td class="n">0,615 <span class="ic">[0,589–0,640]</span></td></tr>
+  <tr><td>Até 1 ano</td><td class="n">6.710</td><td class="n">58,2%</td><td class="n">57,9%</td><td class="n">0,756 <span class="ic">[0,745–0,768]</span></td><td class="n">0,647 <span class="ic">[0,631–0,665]</span></td><td class="n">0,740 <span class="ic">[0,727–0,754]</span></td></tr>
+  <tr><td>Mais de 7 anos</td><td class="n">591</td><td class="n">42,0%</td><td class="n">32,1%</td><td class="n">0,786 <span class="ic">[0,750–0,822]</span></td><td class="n">0,822 <span class="ic">[0,779–0,861]</span></td><td class="n">0,520 <span class="ic">[0,460–0,578]</span></td></tr>
+  <tr><td>Não informada</td><td class="n">510</td><td class="n">58,6%</td><td class="n">46,1%</td><td class="n">0,681 <span class="ic">[0,632–0,726]</span></td><td class="n">0,692 <span class="ic">[0,629–0,751]</span></td><td class="n">0,569 <span class="ic">[0,511–0,623]</span></td></tr>
+</table>
+<ul>
+  <li><b>Ordenação:</b> o modelo separa adotados de não adotados em todos os grupos (AUC de 0,64 a 0,79), mas os intervalos dos grupos pequenos são largos (cerca de ± 0,05).</li>
+  <li><b>Igualdade de oportunidade não é atendida:</b> o recall de não adotados, que define quem recebe o apoio extra, é 0,52 nos cães e 0,80 nos gatos, e os intervalos não se sobrepõem. Também é menor nos animais entregues pelo tutor (0,56) do que nos de rua (0,67).</li>
+  <li><b>Calibração por grupo:</b> bem calibrado no agregado, o modelo subestima a adoção de gatos (39% previstos × 49% reais) e de idosos (32% × 42%) e superestima a de cães (66% × 61%).</li>
+  <li><b>Previsão quase constante:</b> para animais doentes, feridos, em amamentação ou trazidos por assistência pública, o modelo prevê adoção para 0% a 7% deles, embora 26% a 34% tenham sido adotados. O recall de adotados nesses grupos fica entre 0 e 0,20.</li>
+</ul>
+
+<h4>Resultados interseccionais</h4>
+<table>
+  <tr><th>Grupo</th><th class="n">Animais</th><th class="n">Adoção real</th><th class="n">Adoção prevista</th><th class="n">AUC</th><th class="n">Recall não adotado</th><th class="n">Recall adotado</th></tr>
+  <tr><td class="sec" colspan="7">Espécie × Faixa de idade</td></tr>
+  <tr><td>Cão · 1 a 7 anos</td><td class="n">1.986</td><td class="n">56,9%</td><td class="n">60,5%</td><td class="n">0,654 <span class="ic">[0,630–0,677]</span></td><td class="n">0,518 <span class="ic">[0,484–0,551]</span></td><td class="n">0,698 <span class="ic">[0,670–0,725]</span></td></tr>
+  <tr><td>Cão · Até 1 ano</td><td class="n">3.067</td><td class="n">65,9%</td><td class="n">73,0%</td><td class="n">0,703 <span class="ic">[0,684–0,724]</span></td><td class="n">0,468 <span class="ic">[0,436–0,497]</span></td><td class="n">0,833 <span class="ic">[0,816–0,849]</span></td></tr>
+  <tr><td>Cão · Mais de 7 anos</td><td class="n">368</td><td class="n">42,1%</td><td class="n">30,4%</td><td class="n">0,772 <span class="ic">[0,722–0,818]</span></td><td class="n">0,826 <span class="ic">[0,773–0,875]</span></td><td class="n">0,484 <span class="ic">[0,403–0,567]</span></td></tr>
+  <tr><td>Gato · 1 a 7 anos</td><td class="n">781</td><td class="n">39,7%</td><td class="n">18,1%</td><td class="n">0,724 <span class="ic">[0,688–0,761]</span></td><td class="n">0,904 <span class="ic">[0,878–0,930]</span></td><td class="n">0,310 <span class="ic">[0,257–0,361]</span></td></tr>
+  <tr><td>Gato · Até 1 ano</td><td class="n">3.643</td><td class="n">51,7%</td><td class="n">45,1%</td><td class="n">0,775 <span class="ic">[0,758–0,789]</span></td><td class="n">0,754 <span class="ic">[0,733–0,773]</span></td><td class="n">0,641 <span class="ic">[0,619–0,664]</span></td></tr>
+  <tr><td>Gato · Mais de 7 anos</td><td class="n">223</td><td class="n">41,7%</td><td class="n">35,0%</td><td class="n">0,805 <span class="ic">[0,752–0,857]</span></td><td class="n">0,815 <span class="ic">[0,750–0,876]</span></td><td class="n">0,581 <span class="ic">[0,483–0,683]</span></td></tr>
+  <tr><td class="sec" colspan="7">Espécie × Condição</td></tr>
+  <tr><td>Cão · Condição não normal</td><td class="n">555</td><td class="n">31,9%</td><td class="n">4,7%</td><td class="n">0,715 <span class="ic">[0,669–0,760]</span></td><td class="n">0,981 <span class="ic">[0,968–0,995]</span></td><td class="n">0,107 <span class="ic">[0,066–0,153]</span></td></tr>
+  <tr><td>Cão · Normal</td><td class="n">4.867</td><td class="n">64,3%</td><td class="n">73,0%</td><td class="n">0,670 <span class="ic">[0,654–0,686]</span></td><td class="n">0,418 <span class="ic">[0,395–0,441]</span></td><td class="n">0,812 <span class="ic">[0,796–0,825]</span></td></tr>
+  <tr><td>Gato · Condição não normal</td><td class="n">613</td><td class="n">27,1%</td><td class="n">0,0%</td><td class="n">0,680 <span class="ic">[0,635–0,725]</span></td><td class="n">1,000 <span class="ic">[1,000–1,000]</span></td><td class="n">0,000 <span class="ic">[0,000–0,000]</span></td></tr>
+  <tr><td>Gato · Normal</td><td class="n">4.008</td><td class="n">52,6%</td><td class="n">44,6%</td><td class="n">0,756 <span class="ic">[0,742–0,769]</span></td><td class="n">0,742 <span class="ic">[0,721–0,761]</span></td><td class="n">0,616 <span class="ic">[0,595–0,635]</span></td></tr>
+</table>
+<p class="nota">"Condição não normal" junta ferido, doente, em amamentação e as condições raras, porque cada uma tem poucos animais por espécie. Grupos com menos de 50 animais e com idade ou condição não informada ficaram de fora.</p>
+<ul>
+  <li><b>Cães em condição normal (o maior grupo, 4.867 animais):</b> o modelo sinaliza só 42% dos que não foram adotados, e 47% entre os filhotes. A análise só por espécie (0,52) escondia que o problema se concentra aqui: são cães que parecem "fáceis" pelos atributos de entrada, e a maior parte dos que não são adotados passa sem sinalização.</li>
+  <li><b>Gatos adultos (1 a 7 anos):</b> adoção prevista de 18% contra 40% real, e recall de adotados de 0,31. É o grupo em que o modelo mais subestima a chance de adoção.</li>
+  <li><b>Gatos em condição não normal:</b> nenhum é previsto como adotado, embora 27% tenham sido. Nos cães na mesma situação, 5% são previstos, contra 32% reais.</li>
+  <li><b>Idosos:</b> cães e gatos com mais de 7 anos têm desempenho parecido entre si (AUC de 0,77 e 0,81), com intervalos largos (368 e 223 animais).</li>
+</ul>
+
+<h3>7b. Interpretação do modelo</h3>
+<ul>
+  <li><b>Atributos mais relevantes:</b> no ranking por Mutual Information (seção 2.7 do notebook), idade, condição, espécie, raça, ano e tipo de entrada ficam no topo: os mesmos atributos que a EDA destacou, com exceção da idade.
+    Na EDA, o efeito da idade parecia quase nulo (rank-biserial r = −0,04), mas a relação é não linear (adoção de 44% acima de 7 anos), o que o MI e as árvores captam. Sexo, castração e mês, desprezíveis na EDA, também pouco informam ao modelo.</li>
+  <li><b>Fazem sentido no contexto:</b> condição de saúde, idade e espécie são o que um adotante vê primeiro. No dashboard, o cão típico do treino (labrador de rua, 1 ano) tem 72% de probabilidade de adoção; o mesmo cão chegando doente cai para 32%.</li>
+  <li><b>Vazamento e correlações espúrias:</b> os atributos que revelavam o desfecho foram removidos (sexo "Unknown") ou permitiam reconhecer ninhadas (hora e dia da semana). O ano de entrada é legítimo dentro do período, mas captura uma tendência que não vale para anos futuros.</li>
+  <li><b>Proxies:</b> o modelo não usa dados de pessoas. A raça e a cor carregam preferências históricas dos adotantes (por exemplo, 53% de adoção de pit bulls no treino, contra 62% dos cães em geral), e o modelo as reproduz.</li>
+  <li><b>Análise de erros:</b> os erros de "adotado" previsto para animais não adotados se concentram em cães em condição normal; os de "não adotado" previsto para animais adotados, nos grupos de condição rara e nos gatos adultos.
+    Os dois padrões vêm da EDA: a condição tem o maior efeito e domina a previsão, e as condições raras têm poucos exemplos (de 0,1% a 4,6% do treino) para o modelo aprender quem, dentro delas, é adotado.</li>
+</ul>
+
+<h2>8. Ethical Considerations</h2>
+<h4>Dados sensíveis</h4>
+<p>O modelo não usa dados de pessoas: os registros são públicos e identificam os animais só por um código. Usa a condição de saúde do animal na entrada e a raça.
+A raça merece cuidado: algumas raças de cães (por exemplo, pit bull) sofrem estigma e restrições legais, e o modelo reproduz a menor adoção histórica delas.</p>
+<h4>Impacto em vidas</h4>
+<p>O modelo não decide sobre aspectos da vida humana, mas pode influenciar o destino de animais: tempo de permanência no abrigo, acesso a divulgação e lares temporários e, se mal usado, eutanásia.
+Para os funcionários, uma previsão errada pode direcionar esforço para o animal errado.</p>
+<h4>Mitigações adotadas</h4>
+<ul>
+  <li>Uso restrito a <b>acrescentar</b> recursos aos animais sinalizados, com revisão humana, e usos irreversíveis declarados fora do escopo (seção 2).</li>
+  <li>Limiar escolhido para equilibrar os recalls, em vez de maximizar a acurácia, para não deixar de sinalizar quase metade dos não adotados.</li>
+  <li>Remoção de atributos com vazamento (sexo "Unknown", hora e dia da semana) e teste usado uma única vez, para que as métricas não sejam otimistas.</li>
+  <li>Avaliação desagregada por grupo e por cruzamentos de grupos, com intervalos de confiança, e registro das diferenças encontradas.</li>
+</ul>
+<h4>Riscos e potenciais danos</h4>
+<ul>
+  <li><b>Profecia autorrealizável:</b> se a equipe investir <i>menos</i> nos animais com probabilidade baixa, eles serão de fato menos adotados, e um modelo retreinado com esses dados reforçaria o padrão. Atingiria animais doentes, feridos, idosos e gatos adultos. A probabilidade depende do uso; a magnitude é alta, porque pode significar mais tempo no abrigo ou um desfecho pior.</li>
+  <li><b>Viés histórico:</b> o modelo aprende as preferências dos adotantes de 2013 a 2018. Uma previsão baixa reflete esse histórico, não o valor do animal.</li>
+  <li><b>Previsão quase automática em grupos raros:</b> para doentes, feridos e animais em amamentação, o modelo quase sempre prevê "não adotado" (seção 7a). Se a equipe ler isso como "não tem chance", esses animais podem ser deixados de lado.</li>
+  <li><b>Alvo simplificado:</b> "não adotado" junta desfechos muito diferentes: uma transferência para um parceiro pode ser um bom desfecho; eutanásia e óbito não são.</li>
+</ul>
+<h4>Casos de uso conhecidamente problemáticos</h4>
+<p>Usar o modelo para escolher quais animais sofrem eutanásia ou para recusar a entrada; ordenar animais por "adotabilidade" para decidir quem recebe atendimento veterinário; exibir a probabilidade a adotantes; aplicá-lo a outro abrigo ou período sem nova validação.</p>
+
+<h2>9. Caveats and Recommendations</h2>
+<ul>
+  <li><b>Desempenho moderado:</b> com AUC de 0,74, o modelo erra cerca de um terço das classificações. Os atributos disponíveis na entrada (sem fotos, comportamento ou histórico de saúde) explicam só parte do desfecho.</li>
+  <li><b>Supervisão humana:</b> obrigatória em toda decisão. Para animais doentes, feridos ou em amamentação, a previsão do modelo é praticamente constante e não deve ser usada para diferenciar animais.</li>
+  <li><b>Cães sem sinalização não estão necessariamente bem:</b> entre cães em condição normal, o modelo deixa passar 58% dos que não serão adotados. A equipe não deve tratar a ausência de sinal como garantia de adoção.</li>
+  <li><b>Grupos pouco representados:</b> pedidos de eutanásia (0,4% do treino), condições raras (idoso, feral, prenhe) e animais sem idade conhecida de fato. As métricas desses grupos são instáveis ou não foram reportadas.</li>
+  <li><b>Tempo e lugar:</b> dados de um único abrigo, de 2013 a 2018, com tendência de alta na adoção. Como o ano é um atributo, previsões para anos posteriores extrapolam a tendência.</li>
+  <li><b>Perguntas em aberto:</b> o split da parcial é aleatório por animal, então irmãos da mesma ninhada podem estar no treino e no teste; remover hora e dia da semana reduziu, mas não elimina, esse efeito. Quanto a AUC cai com um split por grupo de chegada?</li>
+  <li><b>Testes antes de implantar:</b> validação temporal (treinar até um ano e testar no seguinte), split por grupo de chegada e avaliação com dados recentes do abrigo de destino. Um dataset de avaliação ideal teria anos posteriores, faltantes reais (não simulados) e mais animais dos grupos raros.</li>
+  <li><b>Monitoramento:</b> acompanhar o recall de cada classe e a calibração por espécie, condição e faixa de idade.</li>
+  <li><b>Gatilhos de retreinamento:</b> taxa de adoção ou mistura de espécies, condições e idades diferente da tabela da seção 6; queda do recall de não adotados abaixo de 0,6; mudança nas políticas do abrigo.</li>
+  <li><b>Recomendações por perfil:</b> equipes de abrigo devem usar a sinalização para acrescentar apoio, nunca para retirar; gestores devem revalidar o modelo com dados locais antes de adotá-lo; estudantes podem usá-lo como exemplo de pipeline, observando as limitações acima.</li>
+</ul>
+
+<h4>Histórico de versões</h4>
+<table>
+  <tr><th>Versão</th><th>Data</th><th>Alterações</th><th>Responsáveis pela revisão</th></tr>
+  <tr><td>1.0</td><td>22/12/2026</td><td>Primeira versão do modelo final (entrega final da IA004).</td><td>Brenda Anghinoni Barbosa e Mayra Camargo Cademartori</td></tr>
+</table>
+
+<p class="nota" style="margin-top:5mm">Referências: Mitchell, M. et al. (2019). <i>Model Cards for Model Reporting</i>. FAT* '19. https://doi.org/10.1145/3287560.3287596 ·
+MacPherson, L.; Gaule, D. (2026). <i>Model Cards Explained</i>. Snowflake.</p>
+
+</body>
+</html>

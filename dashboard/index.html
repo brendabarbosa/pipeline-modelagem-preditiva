@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Previsão de adoção — Austin Animal Center</title>
+<style>
+  /* Papéis de cor: azul = adotado / aumenta a chance; laranja = não adotado / diminui a chance */
+  :root {
+    color-scheme: light;
+    --pagina: #f3f4f6; --surface: #ffffff; --surface-2: #f6f7f9;
+    --texto: #191919; --texto-2: #666666; --grade: #e6e6e6; --borda: #e2e4e8;
+    --adotado: #257de0; --nao: #f47230; --adotado-lavado: #257de01a; --nao-lavado: #f472301a;
+    --pill-sim: #e4effc; --pill-nao: #fdece3; --foco: #257de0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --pagina: #111214; --surface: #191919; --surface-2: #222326;
+      --texto: #efefef; --texto-2: #9c9c9c; --grade: #333333; --borda: #2c2d30;
+      --adotado: #338ced; --nao: #e76624; --adotado-lavado: #338ced22; --nao-lavado: #e7662422;
+      --pill-sim: #16304f; --pill-nao: #45230f; --foco: #338ced;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+         background: var(--pagina); color: var(--texto); }
+  button, select, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px;
+           padding: 22px 28px 6px; }
+  header h1 { margin: 0; font-size: 26px; letter-spacing: -.01em; }
+  header p { margin: 2px 0 0; color: var(--texto-2); }
+  .chips-modelo { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip-modelo { background: var(--surface); border: 1px solid var(--borda); border-radius: 999px;
+                 padding: 5px 12px; font-size: 13px; color: var(--texto-2); }
+  .chip-modelo b { color: var(--texto); font-variant-numeric: tabular-nums; }
+
+  .cenarios { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 28px 4px; align-items: center; }
+  .cenarios span { color: var(--texto-2); font-size: 13px; margin-right: 4px; }
+  .cenario { border: 1px solid var(--borda); background: var(--surface); border-radius: 10px; padding: 7px 12px;
+             cursor: pointer; display: flex; gap: 7px; align-items: center; transition: transform .12s, border-color .12s; }
+  .cenario:hover { transform: translateY(-1px); border-color: var(--adotado); }
+  .cenario.ativo { border-color: var(--adotado); box-shadow: 0 0 0 1px var(--adotado) inset; }
+  .cenario .emoji { font-size: 20px; }
+
+  main { display: grid; grid-template-columns: 380px 1fr; gap: 18px; padding: 12px 28px 28px; align-items: start; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  .cartao { background: var(--surface); border: 1px solid var(--borda); border-radius: 14px; padding: 18px 20px; }
+  .cartao h2 { margin: 0; font-size: 16px; }
+  .cartao .sub { margin: 2px 0 10px; color: var(--texto-2); font-size: 13px; }
+
+  /* ---------- controles ---------- */
+  .grupo { margin-bottom: 14px; }
+  .grupo > .rot { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px;
+                  color: var(--texto-2); margin-bottom: 6px; }
+  .grupo > .rot b { color: var(--texto); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .seg { display: flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 3px; }
+  .seg button { flex: 1; border: 0; background: transparent; border-radius: 8px; padding: 7px 6px; cursor: pointer;
+                color: var(--texto-2); transition: background .15s, color .15s; white-space: nowrap; }
+  .seg button[aria-pressed=true] { background: var(--surface); color: var(--texto); font-weight: 600;
+                                   box-shadow: 0 1px 3px #0000001f; }
+  .seg.grande button { padding: 10px 6px; font-size: 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { border: 1px solid var(--borda); background: var(--surface); border-radius: 999px; padding: 5px 11px;
+                  cursor: pointer; font-size: 13px; color: var(--texto-2); }
+  .chips button[aria-pressed=true] { border-color: var(--adotado); background: var(--pill-sim); color: var(--texto); font-weight: 600; }
+  select { width: 100%; padding: 8px 10px; border: 1px solid var(--borda); border-radius: 8px; background: var(--surface); }
+  input[type=range] { width: 100%; accent-color: var(--adotado); }
+  .linha { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .marcar { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--texto-2); margin-top: 6px; cursor: pointer; }
+  .passos { display: flex; align-items: center; gap: 10px; }
+  .passos button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--borda); background: var(--surface);
+                   cursor: pointer; font-size: 18px; line-height: 1; }
+  .passos output { min-width: 24px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* ---------- resultados ---------- */
+  .painel { display: grid; gap: 18px; }
+  .topo { display: grid; grid-template-columns: minmax(300px, 1.1fr) 1fr; gap: 18px; }
+  @media (max-width: 760px) { .topo { grid-template-columns: 1fr; } }
+  .medidor { display: flex; flex-direction: column; align-items: center; }
+  .medidor svg { width: 100%; max-width: 360px; }
+  .medidor .arco-valor { transition: stroke-dasharray .45s ease, stroke .3s; }
+  .veredito { display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 999px;
+              font-weight: 600; font-size: 16px; margin-top: 4px; }
+  .veredito i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .veredito.sim { background: var(--pill-sim); } .veredito.sim i { background: var(--adotado); }
+  .veredito.nao { background: var(--pill-nao); } .veredito.nao i { background: var(--nao); }
+  .explica { color: var(--texto-2); font-size: 13px; text-align: center; margin: 10px 4px 0; }
+
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .tile { background: var(--surface-2); border-radius: 10px; padding: 12px 14px; }
+  .tile .rot { font-size: 13px; color: var(--texto-2); }
+  .tile .val { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .tile .det { font-size: 12px; color: var(--texto-2); }
+  .tile.largo { grid-column: 1 / -1; }
+  .animal { display: flex; align-items: center; gap: 12px; }
+  .animal .emoji { font-size: 40px; }
+  .animal .desc { font-size: 14px; }
+  .animal .desc small { display: block; color: var(--texto-2); }
+
+  .dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 1250px) { .dupla { grid-template-columns: 1fr; } }
+  svg text { font: 12px "Segoe UI", system-ui, sans-serif; fill: var(--texto-2); }
+  svg .forte { fill: var(--texto); font-weight: 600; }
+  .legenda { display: flex; gap: 16px; font-size: 13px; color: var(--texto-2); margin: 0 0 6px; flex-wrap: wrap; }
+  .legenda i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .grafico { position: relative; }
+  .dica { position: absolute; pointer-events: none; background: var(--surface); color: var(--texto); border: 1px solid var(--borda);
+          border-radius: 8px; padding: 7px 10px; font-size: 13px; box-shadow: 0 4px 14px #00000024; opacity: 0;
+          transition: opacity .1s; white-space: nowrap; z-index: 5; }
+  .dica b { font-variant-numeric: tabular-nums; }
+  details { margin-top: 8px; font-size: 13px; color: var(--texto-2); }
+  details table { border-collapse: collapse; margin-top: 6px; width: 100%; }
+  details th, details td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--grade); color: var(--texto); }
+  details td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .erro { color: #d03b3b; font-size: 14px; }
+  footer { padding: 0 28px 24px; color: var(--texto-2); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Quem vai ser adotado?</h1>
+    <p>Previsão de adoção de cães e gatos na entrada do Austin Animal Center · Entrega Final IA004</p>
+  </div>
+  <div class="chips-modelo" id="chips_modelo"></div>
+</header>
+
+<div class="cenarios" id="cenarios"><span>Cenários:</span></div>
+
+<main>
+  <!-- ======================= controles ======================= -->
+  <section class="cartao" aria-label="Dados do animal">
+    <h2>Dados do animal na entrada</h2>
+    <p class="sub">Tudo o que o abrigo sabe quando o animal chega</p>
+
+    <div class="grupo"><div class="rot">Espécie</div><div class="seg grande" id="c_animal_type"></div></div>
+
+    <div class="grupo">
+      <div class="rot">Idade <b id="idade_txt"></b></div>
+      <input type="range" id="c_idade" min="0" max="20" step="0.25" aria-label="Idade em anos">
+      <label class="marcar"><input type="checkbox" id="c_idade_desc"> Idade desconhecida</label>
+    </div>
+
+    <div class="linha">
+      <div class="grupo"><div class="rot">Sexo</div><div class="seg" id="c_sex"></div></div>
+      <div class="grupo"><div class="rot">Castrado</div><div class="seg" id="c_neutered"></div></div>
+    </div>
+
+    <div class="grupo"><div class="rot">Condição na chegada</div><div class="chips" id="c_intake_condition"></div></div>
+    <div class="grupo"><div class="rot">Como chegou</div><div class="chips" id="c_intake_type"></div></div>
+
+    <div class="grupo">
+      <div class="rot">Raça principal</div>
+      <select id="c_breed_main" aria-label="Raça principal"></select>
+      <label class="marcar"><input type="checkbox" id="c_breed_mix"> Raça misturada (mix)</label>
+    </div>
+    <div class="grupo">
+      <div class="rot">Cor principal</div>
+      <select id="c_color_main" aria-label="Cor principal"></select>
+      <label class="marcar"><input type="checkbox" id="c_color_multi"> Mais de uma cor</label>
+    </div>
+
+    <div class="grupo"><div class="rot">Ano de entrada</div><div class="seg" id="c_intake_year"></div></div>
+    <div class="linha">
+      <div class="grupo"><div class="rot">Mês</div><select id="c_intake_month" aria-label="Mês de entrada"></select></div>
+      <div class="grupo"><div class="rot">Passagens anteriores</div>
+        <div class="passos"><button type="button" id="ps_menos" aria-label="Menos">−</button>
+          <output id="ps_val">0</output><button type="button" id="ps_mais" aria-label="Mais">+</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= resultados ======================= -->
+  <div class="painel">
+    <div class="topo">
+      <section class="cartao medidor" aria-live="polite">
+        <h2 style="align-self:flex-start">Probabilidade de adoção</h2>
+        <svg viewBox="0 0 280 170" role="img" aria-label="Medidor da probabilidade de adoção">
+          <path id="arco_trilho" fill="none" stroke="var(--grade)" stroke-width="22" stroke-linecap="round"/>
+          <path id="arco_valor" class="arco-valor" fill="none" stroke-width="22" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
+          <line id="limiar_tique" stroke="var(--texto)" stroke-width="2.5"/>
+          <text id="limiar_rot" text-anchor="middle"></text>
+          <text x="140" y="128" text-anchor="middle" class="forte" id="prob_txt" style="font-size:52px"></text>
+          <text x="22" y="166" text-anchor="middle">0%</text><text x="258" y="166" text-anchor="middle">100%</text>
+        </svg>
+        <div class="veredito" id="veredito"><i></i><span></span></div>
+        <p class="explica" id="explica"></p>
+        <div class="erro" id="erro"></div>
+      </section>
+
+      <section class="cartao">
+        <h2>Este animal em contexto</h2>
+        <p class="sub">Comparação com animais típicos do treino e com o conjunto de teste</p>
+        <div class="tiles">
+          <div class="tile largo animal"><span class="emoji" id="animal_emoji"></span>
+            <div class="desc" id="animal_desc"></div></div>
+          <div class="tile"><div class="rot">Cão típico</div><div class="val" id="t_cao"></div><div class="det" id="t_cao_det"></div></div>
+          <div class="tile"><div class="rot">Gato típico</div><div class="val" id="t_gato"></div><div class="det" id="t_gato_det"></div></div>
+          <div class="tile largo"><div class="rot">Posição entre os animais do teste</div>
+            <div class="val" id="t_pct"></div><div class="det">dos 10.578 animais do teste têm probabilidade menor que a deste animal</div></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="cartao">
+      <h2>O que mais pesa nesta previsão</h2>
+      <p class="sub" id="efeitos_sub"></p>
+      <div class="legenda"><span><i style="background:var(--adotado)"></i>aumenta a chance de adoção</span>
+        <span><i style="background:var(--nao)"></i>diminui a chance de adoção</span></div>
+      <div class="grafico" id="g_efeitos"><svg id="efeitos" width="100%" role="img" aria-label="Efeito de cada atributo na probabilidade"></svg>
+        <div class="dica"></div></div>
+      <details><summary>Ver como tabela</summary><div id="tab_efeitos"></div></details>
+    </section>
+
+    <div class="dupla">
+      <section class="cartao">
+        <h2>E se a idade fosse outra?</h2>
+        <p class="sub">O mesmo animal, variando só a idade na chegada</p>
+        <div class="grafico" id="g_curva"><svg id="curva" viewBox="0 0 520 270" width="100%" role="img" aria-label="Probabilidade de adoção por idade"></svg>
+          <div class="dica"></div></div>
+        <details><summary>Ver como tabela</summary><div id="tab_curva"></div></details>
+      </section>
+
+      <section class="cartao">
+        <h2>Onde ele fica entre os animais do teste</h2>
+        <p class="sub">Probabilidade prevista para os 10.578 animais do teste, pelo desfecho real</p>
+        <div class="legenda"><span><i style="background:var(--adotado)"></i>adotados</span>
+          <span><i style="background:var(--nao)"></i>não adotados</span></div>
+        <div class="grafico" id="g_hist"><svg id="hist" viewBox="0 0 520 250" width="100%" role="img" aria-label="Distribuição das probabilidades no teste"></svg>
+          <div class="dica"></div></div>
+        <details><summary>Ver como tabela</summary><div id="tab_hist"></div></details>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer>
+  Uso didático. O modelo estima uma tendência a partir de dados históricos de Austin (2013–2018) e não deve decidir sozinho o destino de
+  nenhum animal: o uso previsto é dar apoio extra aos animais com menor chance. Hora e dia da semana de entrada não são usados (seção 2.4 do notebook).
+  Os gráficos de contexto usam o mesmo modelo final, já avaliado no teste na seção 6; nada aqui altera o modelo.
+</footer>
+
+<script>
+// ======================================================================= textos
+const ROT = {
+  animal_type: { Dog: "🐶 Cão", Cat: "🐱 Gato" },
+  sex: { Male: "Macho", Female: "Fêmea" },
+  neutered: { Yes: "Sim", No: "Não" },
+  intake_type: { "Stray": "Encontrado na rua", "Owner Surrender": "Entregue pelo tutor",
+                 "Public Assist": "Assistência pública", "Euthanasia Request": "Pedido de eutanásia" },
+  intake_condition: { "Normal": "Normal", "Injured": "Ferido", "Sick": "Doente", "Nursing": "Em amamentação",
+                      "Aged": "Idoso", "Other": "Outra", "Feral": "Arisco", "Pregnant": "Prenhe", "": "Não informada" },
+};
+const NOME = {
+  "age_upon_intake_(days)": "Idade", intake_condition: "Condição", intake_type: "Como chegou", breed_main: "Raça",
+  breed_mix: "Raça misturada", color_main: "Cor", color_multi: "Mais de uma cor", sex: "Sexo", neutered: "Castrado",
+  intake_year: "Ano de entrada", intake_month: "Mês de entrada", prior_stays: "Passagens anteriores",
+};
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+// Cenários prontos para a apresentação (raças e cores existentes no treino)
+const CENARIOS = [
+  { emoji: "🐱", nome: "Filhote de gato", v: { animal_type: "Cat", idade: 0.25, sex: "Female", neutered: "No", intake_condition: "Normal",
+    intake_type: "Stray", breed_main: "Domestic Shorthair", breed_mix: 1, color_main: "Brown Tabby", color_multi: 0 } },
+  { emoji: "🐶", nome: "Labrador entregue pelo tutor", v: { animal_type: "Dog", idade: 2, sex: "Male", neutered: "Yes", intake_condition: "Normal",
+    intake_type: "Owner Surrender", breed_main: "Labrador Retriever", breed_mix: 1, color_main: "Black", color_multi: 0 } },
+  { emoji: "🐶", nome: "Pit bull adulto de rua", v: { animal_type: "Dog", idade: 3, sex: "Male", neutered: "No", intake_condition: "Normal",
+    intake_type: "Stray", breed_main: "Pit Bull", breed_mix: 1, color_main: "Brown", color_multi: 1 } },
+  { emoji: "🐶", nome: "Cão idoso doente", v: { animal_type: "Dog", idade: 11, sex: "Female", neutered: "No", intake_condition: "Sick",
+    intake_type: "Stray", breed_main: "Chihuahua Shorthair", breed_mix: 1, color_main: "Tan", color_multi: 0 } },
+  { emoji: "🐱", nome: "Gata adulta ferida", v: { animal_type: "Cat", idade: 4, sex: "Female", neutered: "No", intake_condition: "Injured",
+    intake_type: "Stray", breed_main: "Domestic Shorthair", breed_mix: 1, color_main: "Black", color_multi: 0 } },
+];
+
+// ======================================================================= utilidades
+const $ = id => document.getElementById(id);
+const pct = (p, casas = 0) => (100 * p).toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas }) + "%";
+const pp = d => (d >= 0 ? "+" : "−") + Math.abs(100 * d).toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + " p.p.";
+const num = (x, c = 3) => x.toLocaleString("pt-BR", { minimumFractionDigits: c, maximumFractionDigits: c });
+const ns = "http://www.w3.org/2000/svg";
+function el(tag, attrs = {}, pai) {
+  const e = document.createElementNS(ns, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (pai) pai.appendChild(e);
+  return e;
+}
+function idadeTxt(anos) {
+  if (anos === null) return "desconhecida";
+  const a = Math.floor(anos + 1e-9), m = Math.round((anos - a) * 12);
+  const partes = [];
+  if (a) partes.push(a + (a === 1 ? " ano" : " anos"));
+  if (m) partes.push(m + (m === 1 ? " mês" : " meses"));
+  return partes.join(" e ") || "recém-nascido";
+}
+function valorTxt(col, v) {
+  if (col === "age_upon_intake_(days)") return v === "" || v === null ? "desconhecida" : idadeTxt(v / 365);
+  if (col === "breed_mix" || col === "color_multi") return Number(v) ? "sim" : "não";
+  if (col === "intake_month") return MESES[Number(v) - 1];
+  if (col === "intake_year" || col === "prior_stays") return String(Math.round(v));
+  if (ROT[col]) return (ROT[col][v ?? ""] ?? v).replace(/^\S+ /, m => /\p{Emoji}/u.test(m) ? "" : m);
+  return v;
+}
+function tabela(cab, linhas) {
+  return "<table><tr>" + cab.map((c, i) => `<th${i ? ' class="n"' : ""}>${c}</th>`).join("") + "</tr>" +
+    linhas.map(l => "<tr>" + l.map((c, i) => `<td${i ? ' class="n"' : ""}>${c}</td>`).join("") + "</tr>").join("") + "</table>";
+}
+function dica(caixa, html, x, y) {
+  const d = caixa.querySelector(".dica");
+  d.innerHTML = html; d.style.opacity = 1;
+  const w = caixa.clientWidth, dw = d.offsetWidth;
+  d.style.left = Math.max(0, Math.min(w - dw, x + 14)) + "px";
+  d.style.top = Math.max(0, y - d.offsetHeight - 10) + "px";
+}
+const esconder = caixa => caixa.querySelector(".dica").style.opacity = 0;
+
+// ======================================================================= estado e controles
+let OP = null;
+const E = {};   // estado do formulário
+
+function segmentado(id, valores, rotulos, col) {
+  const box = $(id); box.innerHTML = "";
+  for (const v of valores) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = rotulos?.[v] ?? v; b.dataset.v = v;
+    b.addEventListener("click", () => { E[col] = typeof E[col] === "number" ? Number(v) : v; aoMudar(col); });
+    box.appendChild(b);
+  }
+}
+function preencherSelect(sel, valores, rotulos = {}) {
+  sel.innerHTML = valores.map(v => `<option value="${v}">${rotulos[v] ?? v}</option>`).join("");
+}
+
+function sincronizar() {
+  for (const col of ["animal_type", "sex", "neutered", "intake_condition", "intake_type", "intake_year"])
+    for (const b of $("c_" + col).children) b.setAttribute("aria-pressed", String(b.dataset.v) === String(E[col]));
+  const esp = E.animal_type;
+  for (const col of ["breed_main", "color_main"]) {
+    const lista = OP.por_especie[col][esp];
+    if (!lista.includes(E[col])) E[col] = lista[0];
+    if ($("c_" + col).dataset.esp !== esp) { preencherSelect($("c_" + col), lista); $("c_" + col).dataset.esp = esp; }
+    $("c_" + col).value = E[col];
+  }
+  $("c_breed_mix").checked = !!E.breed_mix;
+  $("c_color_multi").checked = !!E.color_multi;
+  $("c_idade_desc").checked = E.idade === null;
+  $("c_idade").disabled = E.idade === null;
+  if (E.idade !== null) $("c_idade").value = E.idade;
+  $("idade_txt").textContent = idadeTxt(E.idade);
+  $("c_intake_month").value = E.intake_month;
+  $("ps_val").textContent = E.prior_stays;
+}
+
+function aoMudar() {
+  document.querySelectorAll(".cenario").forEach(c => c.classList.remove("ativo"));
+  sincronizar();
+  agendar();
+}
+
+function aplicarCenario(i) {
+  Object.assign(E, { intake_year: 2016, intake_month: 6, prior_stays: 0 }, CENARIOS[i].v);
+  sincronizar();
+  document.querySelectorAll(".cenario").forEach((c, j) => c.classList.toggle("ativo", i === j));
+  agendar();
+}
+
+function valoresModelo() {
+  return {
+    animal_type: E.animal_type, sex: E.sex, neutered: E.neutered,
+    "age_upon_intake_(days)": E.idade === null ? "" : Math.round(E.idade * 365),
+    breed_main: E.breed_main, breed_mix: E.breed_mix, color_main: E.color_main, color_multi: E.color_multi,
+    intake_type: E.intake_type, intake_condition: E.intake_condition,
+    intake_month: E.intake_month, intake_year: E.intake_year, prior_stays: E.prior_stays,
+    // Não usados pelo modelo (removidos na seção 2.4): vão com o valor mais comum do treino
+    intake_hour: OP.padrao.intake_hour, intake_weekday: OP.padrao.intake_weekday,
+  };
+}
+
+// ======================================================================= previsão
+let espera = null, pedido = 0, ULTIMO = null;
+function agendar() { clearTimeout(espera); espera = setTimeout(prever, 90); }
+async function prever() {
+  const meu = ++pedido;   // descarta respostas antigas que cheguem fora de ordem
+  try {
+    const r = await fetch("/prever", { method: "POST", headers: { "Content-Type": "application/json" },
+                                       body: JSON.stringify(valoresModelo()) });
+    const d = await r.json();
+    if (meu !== pedido) return;
+    if (d.erro) throw new Error(d.erro);
+    $("erro").textContent = "";
+    ULTIMO = d;
+    desenharTudo(d);
+  } catch (e) { $("erro").textContent = "Erro na previsão: " + e.message; }
+}
+function desenharTudo(d) { medidor(d); contexto(d); efeitos(d); curva(d); histograma(d); }
+
+// ======================================================================= medidor
+const CX = 140, CY = 140, R = 110;
+const ponto = p => { const a = Math.PI * (1 - p); return [CX + R * Math.cos(a), CY - R * Math.sin(a)]; };
+function arco(p0, p1) { const [x0, y0] = ponto(p0), [x1, y1] = ponto(p1); return `M${x0},${y0} A${R},${R} 0 0 1 ${x1},${y1}`; }
+let probMostrada = 0;
+function medidor(d) {
+  $("arco_trilho").setAttribute("d", arco(0, 1));
+  $("arco_valor").setAttribute("d", arco(0, 1));
+  $("arco_valor").setAttribute("stroke", d.classe ? "var(--adotado)" : "var(--nao)");
+  $("arco_valor").setAttribute("stroke-dasharray", `${Math.max(0.01, 100 * d.prob)} 100`);
+  const a = Math.PI * (1 - d.limiar), c = Math.cos(a), s = Math.sin(a);
+  Object.entries({ x1: CX + (R - 17) * c, y1: CY - (R - 17) * s, x2: CX + (R + 17) * c, y2: CY - (R + 17) * s })
+    .forEach(([k, v]) => $("limiar_tique").setAttribute(k, v));
+  $("limiar_rot").setAttribute("x", CX + (R + 26) * c); $("limiar_rot").setAttribute("y", CY - (R + 26) * s);
+  $("limiar_rot").textContent = "limiar " + pct(d.limiar);
+  // número animado até o valor novo
+  const de = probMostrada, ate = d.prob, t0 = performance.now();
+  const passo = t => { const k = Math.min(1, (t - t0) / 400), v = de + (ate - de) * (1 - (1 - k) ** 3);
+    $("prob_txt").textContent = pct(v); if (k < 1) requestAnimationFrame(passo); };
+  requestAnimationFrame(passo); probMostrada = ate;
+  const v = $("veredito");
+  v.className = "veredito " + (d.classe ? "sim" : "nao");
+  v.querySelector("span").textContent = d.classe ? "Previsão: adotado" : "Previsão: não adotado";
+  $("explica").textContent = d.classe
+    ? `Acima do limiar de ${pct(d.limiar)} escolhido na validação cruzada.`
+    : `Abaixo do limiar de ${pct(d.limiar)}: o modelo sinaliza este animal para receber apoio extra.`;
+}
+
+// ======================================================================= contexto
+function contexto(d) {
+  const esp = E.animal_type;
+  $("animal_emoji").textContent = esp === "Dog" ? "🐶" : "🐱";
+  $("animal_desc").innerHTML = `<b>${esp === "Dog" ? "Cão" : "Gato"}, ${valorTxt("sex", E.sex).toLowerCase()}, ${idadeTxt(E.idade)}</b>
+    <small>${E.breed_main}${E.breed_mix ? " (mix)" : ""} · ${E.color_main}${E.color_multi ? " e outra cor" : ""} ·
+    ${valorTxt("intake_condition", E.intake_condition).toLowerCase()} · ${valorTxt("intake_type", E.intake_type).toLowerCase()}</small>`;
+  for (const [id, e] of [["t_cao", "Dog"], ["t_gato", "Cat"]]) {
+    $(id).textContent = pct(OP.prob_tipico[e]);
+    const t = OP.tipicos[e];
+    $(id + "_det").textContent = `${idadeTxt(t["age_upon_intake_(days)"] / 365)}, ${t.breed_main}, ${valorTxt("intake_condition", t.intake_condition).toLowerCase()}`;
+  }
+  $("t_pct").textContent = pct(d.percentil);
+}
+
+// ======================================================================= efeitos (barras divergentes)
+function efeitos(d) {
+  const svg = $("efeitos"), caixa = $("g_efeitos");
+  const lista = [...d.efeitos].sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+  const esp = E.animal_type === "Dog" ? "um cão" : "um gato";
+  $("efeitos_sub").textContent = `Quanto a probabilidade muda se cada característica fosse a de ${esp} típico do treino (o resto fica igual)`;
+  const W = svg.clientWidth || 800, ROTW = 210, ALT = 26, BAR = 16, T = 6, B = 22;
+  const H = T + lista.length * ALT + B;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H); svg.innerHTML = "";
+  const max = Math.max(0.05, ...lista.map(e => Math.abs(e.delta))) * 1.15;
+  const meio = ROTW + (W - ROTW) / 2, esc = (W - ROTW - 70) / 2 / max;
+  // grade e eixo
+  const passo = max > 0.2 ? 0.1 : max > 0.1 ? 0.05 : 0.02;
+  for (let k = -Math.floor(max / passo + 1e-9); k * passo <= max + 1e-9; k++) {
+    const v = Math.round(k * passo * 100) / 100, x = meio + v * esc;   // inteiro: sem "−0 p.p."
+    el("line", { x1: x, x2: x, y1: T, y2: H - B, stroke: "var(--grade)" }, svg);
+    el("text", { x, y: H - 6, "text-anchor": "middle" }, svg).textContent = (v > 0 ? "+" : v < 0 ? "−" : "") + Math.round(Math.abs(v) * 100) + " p.p.";
+  }
+  el("line", { x1: meio, x2: meio, y1: T, y2: H - B, stroke: "var(--texto-2)" }, svg);
+  lista.forEach((e, i) => {
+    const y = T + i * ALT + (ALT - BAR) / 2, w = Math.abs(e.delta) * esc;
+    const atual = valoresModelo()[e.col];
+    const nomeTxt = el("text", { x: 0, y: y + BAR / 2 + 4, class: "forte" }, svg);
+    nomeTxt.textContent = NOME[e.col];
+    el("text", { x: ROTW - 12, y: y + BAR / 2 + 4, "text-anchor": "end" }, svg).textContent = String(valorTxt(e.col, atual)).slice(0, 20);
+    if (w >= 1) {
+      // barra com ponta arredondada (4px) do lado do valor e reta no eixo
+      const x0 = e.delta >= 0 ? meio : meio - w, r = Math.min(4, w);
+      const caminho = e.delta >= 0
+        ? `M${x0},${y} H${x0 + w - r} Q${x0 + w},${y} ${x0 + w},${y + r} V${y + BAR - r} Q${x0 + w},${y + BAR} ${x0 + w - r},${y + BAR} H${x0} Z`
+        : `M${x0 + w},${y} H${x0 + r} Q${x0},${y} ${x0},${y + r} V${y + BAR - r} Q${x0},${y + BAR} ${x0 + r},${y + BAR} H${x0 + w} Z`;
+      el("path", { d: caminho, fill: e.delta >= 0 ? "var(--adotado)" : "var(--nao)" }, svg);
+    }
+    const lx = e.delta >= 0 ? meio + w + 6 : meio - w - 6, igual = Math.abs(e.delta) < 0.0005;
+    // Valor na ponta da barra; atributo igual ao do animal típico fica em texto secundário
+    el("text", { x: lx, y: y + BAR / 2 + 4, "text-anchor": e.delta >= 0 ? "start" : "end", class: igual ? "" : "forte" }, svg)
+      .textContent = igual ? "igual ao típico" : pp(e.delta);
+    // área de hover maior que a barra
+    const alvo = el("rect", { x: 0, y: T + i * ALT, width: W, height: ALT, fill: "transparent" }, svg);
+    alvo.addEventListener("mousemove", ev => {
+      const r = caixa.getBoundingClientRect();
+      dica(caixa, `<b>${NOME[e.col]}</b>: ${valorTxt(e.col, atual)}<br>Se fosse ${valorTxt(e.col, e.tipico)} (típico): <b>${pct(e.prob_tipico)}</b><br>Efeito: <b>${pp(e.delta)}</b>`,
+        ev.clientX - r.left, ev.clientY - r.top);
+    });
+    alvo.addEventListener("mouseleave", () => esconder(caixa));
+  });
+  $("tab_efeitos").innerHTML = tabela(["Atributo", "Valor", "Típico", "Prob. com típico", "Efeito"],
+    lista.map(e => [NOME[e.col], valorTxt(e.col, valoresModelo()[e.col]), valorTxt(e.col, e.tipico), pct(e.prob_tipico, 1), pp(e.delta)]));
+}
+
+// ======================================================================= curva por idade
+function curva(d) {
+  const svg = $("curva"), caixa = $("g_curva"), W = 520, H = 270, L = 44, Rm = 14, T = 14, B = 36;
+  svg.innerHTML = "";
+  const x = a => L + (W - L - Rm) * a / 20, y = p => T + (H - T - B) * (1 - p);
+  for (const p of [0, .25, .5, .75, 1]) {
+    el("line", { x1: L, x2: W - Rm, y1: y(p), y2: y(p), stroke: "var(--grade)" }, svg);
+    el("text", { x: L - 8, y: y(p) + 4, "text-anchor": "end" }, svg).textContent = pct(p);
+  }
+  for (const a of [0, 5, 10, 15, 20]) el("text", { x: x(a), y: H - 18, "text-anchor": "middle" }, svg).textContent = a;
+  el("text", { x: (L + W - Rm) / 2, y: H - 2, "text-anchor": "middle" }, svg).textContent = "idade na chegada (anos)";
+  const pts = d.curva.map(([a, p]) => `${x(a).toFixed(1)},${y(p).toFixed(1)}`);
+  el("path", { d: `M${x(0)},${y(0)} L${pts.join(" L")} L${x(20)},${y(0)} Z`, fill: "var(--adotado-lavado)" }, svg);
+  el("polyline", { points: pts.join(" "), fill: "none", stroke: "var(--adotado)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  // linha de referência do limiar
+  el("line", { x1: L, x2: W - Rm, y1: y(d.limiar), y2: y(d.limiar), stroke: "var(--texto-2)", "stroke-width": 1.5, "stroke-dasharray": "6 4" }, svg);
+  el("text", { x: W - Rm, y: y(d.limiar) - 6, "text-anchor": "end" }, svg).textContent = "limiar " + pct(d.limiar);
+  if (E.idade !== null) {
+    const a = Math.min(20, E.idade);
+    el("circle", { cx: x(a), cy: y(d.prob), r: 6, fill: "var(--adotado)", stroke: "var(--surface)", "stroke-width": 2 }, svg);
+    el("text", { x: x(a) + (a > 15 ? -10 : 10), y: y(d.prob) - 10, "text-anchor": a > 15 ? "end" : "start", class: "forte" }, svg).textContent = "este animal";
+  }
+  // crosshair + dica
+  const cruz = el("line", { y1: T, y2: H - B, stroke: "var(--texto-2)", "stroke-width": 1, opacity: 0 }, svg);
+  const marca = el("circle", { r: 5, fill: "var(--adotado)", stroke: "var(--surface)", "stroke-width": 2, opacity: 0 }, svg);
+  const alvo = el("rect", { x: L, y: T, width: W - L - Rm, height: H - T - B, fill: "transparent" }, svg);
+  alvo.addEventListener("mousemove", ev => {
+    const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(d.curva.length - 1, Math.round((sx - L) / (W - L - Rm) * 20 / 0.25)));
+    const [a, p] = d.curva[i];
+    cruz.setAttribute("x1", x(a)); cruz.setAttribute("x2", x(a)); cruz.setAttribute("opacity", 1);
+    marca.setAttribute("cx", x(a)); marca.setAttribute("cy", y(p)); marca.setAttribute("opacity", 1);
+    const cr = caixa.getBoundingClientRect();
+    dica(caixa, `${idadeTxt(a)}: <b>${pct(p)}</b>`, ev.clientX - cr.left, ev.clientY - cr.top);
+  });
+  alvo.addEventListener("mouseleave", () => { cruz.setAttribute("opacity", 0); marca.setAttribute("opacity", 0); esconder(caixa); });
+  $("tab_curva").innerHTML = tabela(["Idade", "Probabilidade"], d.curva.filter((_, i) => i % 4 === 0).map(([a, p]) => [idadeTxt(a), pct(p, 1)]));
+}
+
+// ======================================================================= histograma do teste
+function histograma(d) {
+  const h = OP.histograma, svg = $("hist"), caixa = $("g_hist"), W = 520, H = 250, L = 44, Rm = 14, T = 22, B = 36;
+  svg.innerHTML = "";
+  const nb = h.adotado.length, max = Math.max(...h.adotado.map((a, i) => a + h.nao_adotado[i]));
+  const topo = Math.ceil(max / 200) * 200;
+  const x = p => L + (W - L - Rm) * p, y = n => T + (H - T - B) * (1 - n / topo);
+  for (let n = 0; n <= topo; n += topo / 4) {
+    el("line", { x1: L, x2: W - Rm, y1: y(n), y2: y(n), stroke: "var(--grade)" }, svg);
+    el("text", { x: L - 8, y: y(n) + 4, "text-anchor": "end" }, svg).textContent = n.toLocaleString("pt-BR");
+  }
+  for (const p of [0, .25, .5, .75, 1]) el("text", { x: x(p), y: H - 18, "text-anchor": "middle" }, svg).textContent = pct(p);
+  el("text", { x: (L + W - Rm) / 2, y: H - 2, "text-anchor": "middle" }, svg).textContent = "probabilidade prevista de adoção";
+  const larg = (W - L - Rm) / nb;
+  for (let i = 0; i < nb; i++) {
+    const a = h.adotado[i], n = h.nao_adotado[i], x0 = x(h.bordas[i]) + 1, w = Math.min(24, larg - 2);
+    // empilhado: adotados embaixo, não adotados em cima, separados por 2px da cor da superfície
+    if (a) el("rect", { x: x0, y: y(a), width: w, height: y(0) - y(a), fill: "var(--adotado)" }, svg);
+    if (n) {
+      const hN = y(0) - y(n), yN = y(a + n), r = Math.min(4, hN / 2);
+      el("path", { d: `M${x0},${yN + hN - 2} V${yN + r} Q${x0},${yN} ${x0 + r},${yN} H${x0 + w - r} Q${x0 + w},${yN} ${x0 + w},${yN + r} V${yN + hN - 2} Z`,
+                   fill: "var(--nao)" }, svg);
+    }
+    const alvo = el("rect", { x: x(h.bordas[i]), y: T, width: larg, height: H - T - B, fill: "transparent" }, svg);
+    alvo.addEventListener("mousemove", ev => {
+      const cr = caixa.getBoundingClientRect();
+      dica(caixa, `Probabilidade de ${pct(h.bordas[i])} a ${pct(h.bordas[i + 1])}<br>adotados: <b>${a.toLocaleString("pt-BR")}</b><br>não adotados: <b>${n.toLocaleString("pt-BR")}</b>`,
+        ev.clientX - cr.left, ev.clientY - cr.top);
+    });
+    alvo.addEventListener("mouseleave", () => esconder(caixa));
+  }
+  el("line", { x1: L, x2: W - Rm, y1: y(0), y2: y(0), stroke: "var(--texto-2)" }, svg);
+  // limiar (referência) e o animal atual
+  el("line", { x1: x(d.limiar), x2: x(d.limiar), y1: T, y2: y(0), stroke: "var(--texto-2)", "stroke-width": 1.5, "stroke-dasharray": "6 4", "pointer-events": "none" }, svg);
+  // rótulo do limiar do lado oposto ao do animal, para não se sobreporem
+  const ladoEsq = d.prob >= d.limiar;
+  el("text", { x: x(d.limiar) + (ladoEsq ? -5 : 5), y: T + 10, "text-anchor": ladoEsq ? "end" : "start" }, svg)
+    .textContent = "limiar " + pct(d.limiar);
+  el("line", { x1: x(d.prob), x2: x(d.prob), y1: T - 8, y2: y(0), stroke: "var(--texto)", "stroke-width": 2, "pointer-events": "none" }, svg);
+  el("circle", { cx: x(d.prob), cy: T - 8, r: 5, fill: "var(--texto)", stroke: "var(--surface)", "stroke-width": 2 }, svg);
+  const dir = d.prob > 0.75;
+  el("text", { x: x(d.prob) + (dir ? -9 : 9), y: T - 4, "text-anchor": dir ? "end" : "start", class: "forte" }, svg).textContent = "este animal (" + pct(d.prob) + ")";
+  $("tab_hist").innerHTML = tabela(["Faixa de probabilidade", "Adotados", "Não adotados"],
+    h.adotado.map((a, i) => [`${pct(h.bordas[i])}–${pct(h.bordas[i + 1])}`, a.toLocaleString("pt-BR"), h.nao_adotado[i].toLocaleString("pt-BR")]));
+}
+
+// ======================================================================= início
+async function iniciar() {
+  OP = await (await fetch("/opcoes")).json();
+  const c = OP.categorias;
+  $("chips_modelo").innerHTML = `
+    <span class="chip-modelo">Modelo <b>${OP.modelo}</b></span>
+    <span class="chip-modelo">AUC validação <b>${num(OP.auc_cv)}</b></span>
+    <span class="chip-modelo">AUC teste <b>${num(OP.auc_teste)}</b></span>
+    <span class="chip-modelo">Limiar <b>${pct(OP.limiar)}</b></span>`;
+
+  segmentado("c_animal_type", ["Dog", "Cat"], ROT.animal_type, "animal_type");
+  segmentado("c_sex", c.sex, ROT.sex, "sex");
+  segmentado("c_neutered", ["Yes", "No"], ROT.neutered, "neutered");
+  segmentado("c_intake_condition", [...c.intake_condition, ""], ROT.intake_condition, "intake_condition");
+  segmentado("c_intake_type", c.intake_type, ROT.intake_type, "intake_type");
+  const [a0, a1] = OP.faixas.intake_year, anos = [];
+  for (let a = a0; a <= a1; a++) anos.push(a);
+  segmentado("c_intake_year", anos, null, "intake_year");
+  preencherSelect($("c_intake_month"), MESES.map((_, i) => i + 1), Object.fromEntries(MESES.map((m, i) => [i + 1, m])));
+
+  $("c_idade").addEventListener("input", e => { E.idade = Number(e.target.value); aoMudar(); });
+  $("c_idade_desc").addEventListener("change", e => { E.idade = e.target.checked ? null : 2; aoMudar(); });
+  $("c_breed_main").addEventListener("change", e => { E.breed_main = e.target.value; aoMudar(); });
+  $("c_color_main").addEventListener("change", e => { E.color_main = e.target.value; aoMudar(); });
+  $("c_breed_mix").addEventListener("change", e => { E.breed_mix = e.target.checked ? 1 : 0; aoMudar(); });
+  $("c_color_multi").addEventListener("change", e => { E.color_multi = e.target.checked ? 1 : 0; aoMudar(); });
+  $("c_intake_month").addEventListener("change", e => { E.intake_month = Number(e.target.value); aoMudar(); });
+  $("ps_menos").addEventListener("click", () => { E.prior_stays = Math.max(0, E.prior_stays - 1); aoMudar(); });
+  $("ps_mais").addEventListener("click", () => { E.prior_stays = Math.min(OP.faixas.prior_stays[1], E.prior_stays + 1); aoMudar(); });
+
+  CENARIOS.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "cenario"; b.innerHTML = `<span class="emoji">${s.emoji}</span>${s.nome}`;
+    b.addEventListener("click", () => aplicarCenario(i));
+    $("cenarios").appendChild(b);
+  });
+  window.addEventListener("resize", () => ULTIMO && efeitos(ULTIMO));
+  aplicarCenario(1);
+}
+iniciar();
+</script>
+</body>
+</html>
